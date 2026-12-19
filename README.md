@@ -34,7 +34,7 @@ flowchart LR
 | Resource group | `myrg` |
 | Key Vault | `mykeyvault86969` |
 | Secret | `dbpassword` |
-| Azure DevOps service connection | `KeyVaultConnection` |
+| Azure DevOps service connection | `KeyVaultConnection` (or verified existing connection) |
 | Pipeline YAML | `azure-pipelines.yml` |
 
 > Key Vault names must be globally unique. If `mykeyvault86969` is already taken, choose a different name **and update the YAML**. Use a test-only password, never a real database password.
@@ -125,7 +125,13 @@ az keyvault secret list --vault-name mykeyvault86969 --query '[].name' -o table
 | Key Vault Reader | Metadata-only reader | Read metadata, not secret values |
 | Key Vault Administrator | Vault administrator, only when necessary | Broad Key Vault data-plane access |
 
-## Step 4 — Create Azure DevOps Service Connection
+## Step 4 — Check or create Azure DevOps Service Connection
+
+**Important — Pipeline validation error:** If Azure DevOps says `ConnectedServiceName references service connection KeyVaultConnection which could not be found`, the pipeline has not reached Key Vault. First inspect **Project settings → Service connections** in the same Azure DevOps project. If an existing working connection is named `keyvault-connection2`, use that exact name in the YAML instead of creating a duplicate. Do not guess the connection name. Confirm it is enabled and authorized for the pipeline. This issue is different from a Key Vault RBAC authorization failure.
+
+[Open service connections](https://dev.azure.com/cloudnautic/project/_settings/adminservices)
+
+If you need a new connection, follow these steps:
 
 In your Azure DevOps project:
 
@@ -133,7 +139,7 @@ In your Azure DevOps project:
 
 - Prefer **Workload identity federation** (no stored client secret).
 - Select the appropriate subscription and resource group.
-- Name: `KeyVaultConnection`.
+- Name: `KeyVaultConnection` (or reuse the verified existing `keyvault-connection2`).
 - Save and authorize your pipeline to use this connection.
 
 > You need the **service principal Object ID**, not the application/client ID, to assign access. The connection's identity may be a service principal or a managed identity depending on how it was created.
@@ -211,7 +217,7 @@ If you edit the YAML in your own writable repository, commit and push the change
 
 In **Azure DevOps → Pipelines → New pipeline**, select this GitHub repository and **Existing Azure Pipelines YAML file**: `azure-pipelines.yml`.
 
-Confirm these YAML inputs:
+Confirm these YAML inputs, and **replace `KeyVaultConnection` with the exact existing connection name** if yours differs:
 
 ```yaml
 azureSubscription: 'KeyVaultConnection'
@@ -239,7 +245,7 @@ Expected:
 | --- | --- |
 | `Caller is not authorized ... secrets/getSecret/action` | Assign **Key Vault Secrets User** to the **service connection identity's Object ID**, not only to your own user. |
 | `Forbidden` after role assignment | Confirm vault uses **Azure RBAC**, identity, role scope, and allow time for propagation. |
-| Service connection not found / not authorized | Match `KeyVaultConnection` in YAML and authorize pipeline use. |
+| Service connection not found / not authorized | Check **Project settings → Service connections**. Use the exact existing name (possibly `keyvault-connection2`), ensure enabled, and authorize the pipeline. Creating the Key Vault or assigning RBAC roles does not fix a missing service connection. |
 | `Secret not found` | Check `dbpassword` spelling, enabled status, and vault name. |
 | Network / firewall error | Microsoft-hosted agent must be able to reach the Key Vault. Restricted/private vaults may need a suitably networked self-hosted agent. |
 | Secret is empty | Confirm it exists and the Key Vault task succeeded. |
