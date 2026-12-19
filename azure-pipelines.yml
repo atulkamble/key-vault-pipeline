@@ -8,7 +8,7 @@ steps:
 - task: AzureKeyVault@2
   displayName: 'Get dbpassword from Key Vault'
   inputs:
-    azureSubscription: 'KeyVaultConnection'
+    azureSubscription: 'keyvault-connection2'
     KeyVaultName: 'mykeyvault86969'
     SecretsFilter: 'dbpassword'
     RunAsPreJob: true
