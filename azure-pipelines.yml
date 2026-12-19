@@ -1,0 +1,19 @@
+trigger:
+- main
+
+pool:
+  vmImage: ubuntu-latest
+
+steps:
+
+- task: AzureKeyVault@2
+  inputs:
+    azureSubscription: 'keyvault-connection'
+    KeyVaultName: 'mykeyvault86969'
+    SecretsFilter: 'dbpassword'
+    RunAsPreJob: true
+
+- script: |
+    echo "Secret downloaded from Key Vault"
+    echo "$(dbpassword)"
+  displayName: Read Key Vault Secret
