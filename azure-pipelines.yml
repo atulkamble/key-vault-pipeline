@@ -5,15 +5,21 @@ pool:
   vmImage: ubuntu-latest
 
 steps:
-
 - task: AzureKeyVault@2
+  displayName: 'Get dbpassword from Key Vault'
   inputs:
-    azureSubscription: 'keyvault-connection2'
+    azureSubscription: 'KeyVaultConnection'
     KeyVaultName: 'mykeyvault86969'
     SecretsFilter: 'dbpassword'
     RunAsPreJob: true
 
-- script: |
-    echo "Secret downloaded from Key Vault"
-    echo "$(dbpassword)"
-  displayName: Read Key Vault Secret
+- bash: |
+    if [ -n "$DB_PASSWORD" ]; then
+      echo "Secret was retrieved successfully"
+    else
+      echo "ERROR: Secret was not retrieved" >&2
+      exit 1
+    fi
+  displayName: 'Verify secret retrieval without printing it'
+  env:
+    DB_PASSWORD: $(dbpassword)
