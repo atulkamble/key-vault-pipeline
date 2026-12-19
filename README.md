@@ -39,6 +39,10 @@ flowchart LR
 
 > Key Vault names must be globally unique. If `mykeyvault86969` is already taken, choose a different name **and update the YAML**. Use a test-only password, never a real database password.
 
+## Implementation steps
+
+Run the commands in order using Azure Cloud Shell (Bash). Portal instructions are alternatives to the corresponding CLI commands, not additional required actions. Keep the same shell session so variables remain available. The Azure DevOps service connection must be created before retrieving its identity.
+
 ## Step 1 — Create resource group
 
 Azure Portal → **Resource groups** → **Create** → Name: `myrg` → Choose a region → **Review + create**.
@@ -47,6 +51,9 @@ Or Azure CLI:
 
 ```bash
 az login
+az account show -o table
+# If needed: az account set --subscription "<subscription-id>"
+
 az group create --name myrg --location eastus
 ```
 
@@ -78,10 +85,36 @@ Key Vault → **Access control (IAM)** → **Add role assignment**.
 3. Select your own signed-in user → **Review + assign**.
 4. Wait a few minutes for RBAC permissions to propagate.
 
+CLI alternative (run in the same Bash session):
+
+```bash
+VAULT_ID=$(az keyvault show --name mykeyvault86969 --resource-group myrg --query id -o tsv)
+USER_ID=$(az ad signed-in-user show --query id -o tsv)
+
+az role assignment create \
+  --assignee-object-id "$USER_ID" \
+  --assignee-principal-type User \
+  --role "Key Vault Secrets Officer" \
+  --scope "$VAULT_ID"
+```
+
+Wait for the role assignment to propagate.
+
 Then Key Vault → **Objects → Secrets → Generate/Import**:
 
 - Name: `dbpassword`
 - Value: a **unique test-only** password, entered in the portal (do not put it in GitHub).
+
+CLI alternative to create and verify the secret:
+
+```bash
+read -r -s -p 'Enter a test password: ' DB_PASSWORD
+printf '\n'
+az keyvault secret set --vault-name mykeyvault86969 --name dbpassword --value "$DB_PASSWORD" --output none
+unset DB_PASSWORD
+
+az keyvault secret list --vault-name mykeyvault86969 --query '[].name' -o table
+```
 
 **Optional role reference:**
 
@@ -124,7 +157,13 @@ az ad sp list --display-name "azure-connection" \
   -o table
 ```
 
-The most reliable method is to open the service connection and locate its **service principal/client ID**, then run `az ad sp show --id "<client-id>" --query id -o tsv`.
+The most reliable method is to open the service connection and locate its **service principal/client ID**. Set it below and retrieve the Object ID for the next step:
+
+```bash
+read -r -p 'Enter service connection Client ID: ' CLIENT_ID
+SP_OBJECT_ID=$(az ad sp show --id "$CLIENT_ID" --query id -o tsv)
+echo "$SP_OBJECT_ID"
+```
 
 ## Step 6 — Give the pipeline permission to read secrets
 
@@ -137,11 +176,11 @@ VAULT_ID=$(az keyvault show \
   --query id -o tsv)
 ```
 
-Then assign **Key Vault Secrets User** to the service principal. Replace the Object ID below if your actual service connection uses a different identity:
+Then assign **Key Vault Secrets User** using the Object ID retrieved in Step 5:
 
 ```bash
 az role assignment create \
-  --assignee-object-id 0438bd05-95af-40d9-9e89-1d486fe11c6e \
+  --assignee-object-id "$SP_OBJECT_ID" \
   --assignee-principal-type ServicePrincipal \
   --role "Key Vault Secrets User" \
   --scope "$VAULT_ID"
@@ -151,7 +190,7 @@ Check the assignment:
 
 ```bash
 az role assignment list \
-  --assignee 0438bd05-95af-40d9-9e89-1d486fe11c6e \
+  --assignee-object-id "$SP_OBJECT_ID" \
   --scope "$VAULT_ID" \
   -o table
 ```
@@ -159,6 +198,16 @@ az role assignment list \
 You must have permission to create role assignments (for example **Role Based Access Control Administrator** or **Owner** at the correct scope). Wait for propagation before running the pipeline.
 
 ## Step 7 — Configure Azure DevOps Pipeline
+
+Optional: clone the repository to inspect or edit the YAML locally:
+
+```bash
+git clone https://github.com/atulkamble/key-vault-pipeline.git
+cd key-vault-pipeline
+cat azure-pipelines.yml
+```
+
+If you edit the YAML in your own writable repository, commit and push the changes before running the pipeline.
 
 In **Azure DevOps → Pipelines → New pipeline**, select this GitHub repository and **Existing Azure Pipelines YAML file**: `azure-pipelines.yml`.
 
